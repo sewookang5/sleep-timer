@@ -642,11 +642,10 @@ function durText(min) {
 
 /* ---------- NFC 스티커 주소 ---------- */
 const NFC_FALLBACK_BASE = 'https://sewookang5.github.io/sleep-timer/';
-// 배포된 공개 주소로 열렸을 때만 현재 주소를 쓰고, 파일·앱 안(localhost)으로 열렸을 때는 배포 주소를 보여 준다.
+// 배포된 공개 주소(github.io)로 열렸을 때만 현재 주소를 쓰고, 파일·앱 안(localhost·내부 주소)으로 열렸을 때는 배포 주소를 보여 준다.
 function isLocalPage() {
-  const h = location.hostname;
   if (!/^https?:/.test(location.protocol)) return true;
-  return !h || h === 'localhost' || h === '127.0.0.1' || h === '0.0.0.0' || h === '[::1]';
+  return !/(^|\.)github\.io$/.test(location.hostname);
 }
 function nfcBase() {
   return isLocalPage() ? NFC_FALLBACK_BASE : location.href.split('#')[0];
