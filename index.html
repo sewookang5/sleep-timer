@@ -209,6 +209,43 @@
   }
   .empty { font-size: 12px; color: var(--sub); text-align: center; padding: 10px 0; }
 
+  /* 수면 기록 직접 추가 */
+  .add-btn {
+    border: 1px solid var(--line); background: var(--card2); color: var(--accent);
+    font-family: inherit; font-size: 11.5px; font-weight: 700;
+    padding: 6px 10px; border-radius: 9px; cursor: pointer;
+    letter-spacing: -0.01em; white-space: nowrap;
+  }
+  .add-btn.primary {
+    background: var(--accent); color: #082f49; border-color: transparent;
+    font-size: 12.5px; font-weight: 800; padding: 9px 12px;
+  }
+  .add-btn[disabled] { opacity: 0.4; cursor: default; }
+  .hist-add {
+    margin-bottom: 9px; padding: 11px; border-radius: 12px;
+    background: var(--card2); border: 1px solid var(--line);
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .hist-add[hidden] { display: none; }
+  .ha-row { display: flex; align-items: flex-end; gap: 7px; }
+  .ha-field { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
+  .ha-lbl { font-size: 10.5px; color: var(--sub); font-weight: 600; }
+  .ha-field input {
+    width: 100%; min-width: 0; background: var(--bg); color: var(--text);
+    border: 1px solid var(--line); border-radius: 9px;
+    padding: 8px 9px; font-family: "JetBrains Mono", monospace;
+    font-size: 13px; font-weight: 700; -webkit-appearance: none; appearance: none;
+  }
+  .ha-field input:focus { outline: none; border-color: var(--accent); }
+  .ha-arrow { color: var(--sub); font-size: 13px; padding-bottom: 11px; }
+  .ha-preview { font-size: 11.5px; color: var(--sub); line-height: 1.45; }
+  .ha-preview b { color: var(--ok); font-family: "JetBrains Mono", monospace; }
+  .ha-preview.err, .ha-preview.err b { color: var(--danger); }
+  .ha-actions { display: flex; gap: 7px; }
+  .ha-actions .btn-sm { flex: 1; padding: 9px 10px; }
+  .ha-actions .add-btn.primary { flex: 1.2; }
+  .sec-note { margin-top: 9px; font-size: 11px; color: var(--sub); line-height: 1.5; }
+
   /* NFC 스티커 안내 */
   .nfc-box {
     background: var(--card2); border: 1px solid var(--line);
@@ -299,8 +336,33 @@
   </div>
 
   <div class="card">
-    <div class="sec-title">📝 수면 기록 <span>잘못 누른 기록은 ✕로 삭제</span></div>
+    <div class="sec-title">📝 수면 기록 <button class="add-btn" id="addHistBtn" type="button">+ 직접 추가</button></div>
+    <form class="hist-add" id="histAdd" hidden autocomplete="off">
+      <div class="ha-row">
+        <div class="ha-field">
+          <label class="ha-lbl" for="haDate">날짜</label>
+          <input type="date" id="haDate" inputmode="numeric">
+        </div>
+      </div>
+      <div class="ha-row">
+        <div class="ha-field">
+          <label class="ha-lbl" for="haStart">시작</label>
+          <input type="time" id="haStart" value="06:00">
+        </div>
+        <span class="ha-arrow">→</span>
+        <div class="ha-field">
+          <label class="ha-lbl" for="haEnd">종료</label>
+          <input type="time" id="haEnd" value="09:00">
+        </div>
+      </div>
+      <div class="ha-preview" id="haPreview"></div>
+      <div class="ha-actions">
+        <button class="btn-sm" id="haCancel" type="button">취소</button>
+        <button class="add-btn primary" id="haSave" type="submit">기록 추가</button>
+      </div>
+    </form>
     <div class="hist-list" id="histList"></div>
+    <div class="sec-note">잘못 누른 기록은 ✕로 삭제할 수 있어요</div>
   </div>
 
   <div class="card">
@@ -418,6 +480,137 @@ function deleteHist(idx) {
   hist.splice(idx, 1);
   saveJson(KEY_HISTORY, hist);
   renderAll();
+}
+
+/* ---------- 1회 자동 시드: 2026-12-11 06:00~09:00 (KST) ---------- */
+// 이미 들어 있으면(피클 미니앱 상태 등) 중복으로 넣지 않고, 한 번만 실행된다.
+const SEED_FLAG_0611 = 'sleep:seed_20261211_0609';
+const SEEDS = [
+  { startMs: 1796936400000, endMs: 1796947200000, durMin: 180 } // 2026-12-11 06:00 → 09:00
+];
+function applySeeds() {
+  let already = false;
+  try { already = localStorage.getItem(SEED_FLAG_0611) === '1'; } catch (e) { already = true; }
+  if (already) return;
+  const hist = loadJson(KEY_HISTORY, []);
+  let added = 0;
+  SEEDS.forEach(s => {
+    const dup = hist.some(h => {
+      const hs = +h.startMs, he = +h.endMs;
+      if (!isFinite(hs) || !isFinite(he)) return false;
+      return hs < s.endMs && he > s.startMs;
+    });
+    if (!dup) {
+      hist.push({ id: s.endMs, startMs: s.startMs, endMs: s.endMs, durMin: s.durMin });
+      added++;
+    }
+  });
+  if (added) {
+    hist.sort((a, b) => b.endMs - a.endMs);
+    saveJson(KEY_HISTORY, hist.slice(0, 60));
+  }
+  try { localStorage.setItem(SEED_FLAG_0611, '1'); } catch (e) {}
+}
+
+/* ---------- 수면 기록 직접 추가 ---------- */
+const HIST_ADD_MAX_MIN = 1440;
+function parseHM(s) {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(s || '').trim());
+  if (!m) return null;
+  const h = +m[1], mi = +m[2];
+  if (h > 23 || mi > 59) return null;
+  return { h, mi };
+}
+function todayInputValue() {
+  const d = new Date();
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+// 날짜 + 시작/종료 시각 → 기록. 종료가 시작보다 빠르거나 같으면 다음 날로 넘어간다.
+function computeHistEntry(dateStr, startStr, endStr) {
+  const dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateStr || '').trim());
+  const st = parseHM(startStr), en = parseHM(endStr);
+  if (!dm || !st || !en) return { err: '날짜와 시각을 모두 골라 주세요' };
+  const y = +dm[1], mo = +dm[2] - 1, d = +dm[3];
+  const startMs = new Date(y, mo, d, st.h, st.mi, 0, 0).getTime();
+  let endMs = new Date(y, mo, d, en.h, en.mi, 0, 0).getTime();
+  let nextDay = false;
+  if (endMs <= startMs) { endMs += 86400000; nextDay = true; }
+  const durMin = Math.round((endMs - startMs) / 60000);
+  if (durMin < 1) return { err: '1분 이상이어야 해요' };
+  if (durMin > HIST_ADD_MAX_MIN) return { err: '한 번에 24시간을 넘을 수 없어요' };
+  return { startMs, endMs, durMin, nextDay };
+}
+function updateHistPreview() {
+  const pv = document.getElementById('haPreview');
+  const save = document.getElementById('haSave');
+  if (!pv) return;
+  const r = computeHistEntry(
+    document.getElementById('haDate').value,
+    document.getElementById('haStart').value,
+    document.getElementById('haEnd').value
+  );
+  if (r.err) {
+    pv.className = 'ha-preview err';
+    pv.innerHTML = `<b>${r.err}</b>`;
+    if (save) save.disabled = true;
+  } else {
+    pv.className = 'ha-preview';
+    pv.innerHTML = `${fmtHM(r.startMs)} → ${fmtHM(r.endMs)}${r.nextDay ? ' (다음 날)' : ''} · <b>${fmtHMText(r.durMin)}</b>`;
+    if (save) save.disabled = false;
+  }
+}
+function openHistAdd() {
+  const form = document.getElementById('histAdd');
+  const dateEl = document.getElementById('haDate');
+  if (!form) return;
+  if (!dateEl.value) dateEl.value = todayInputValue();
+  form.hidden = false;
+  document.getElementById('addHistBtn').textContent = '− 닫기';
+  updateHistPreview();
+  try { document.getElementById('haStart').focus(); } catch (e) {}
+}
+function closeHistAdd() {
+  const form = document.getElementById('histAdd');
+  if (!form) return;
+  form.hidden = true;
+  document.getElementById('addHistBtn').textContent = '+ 직접 추가';
+}
+function toggleHistAdd() {
+  const form = document.getElementById('histAdd');
+  if (!form) return;
+  if (form.hidden) openHistAdd(); else closeHistAdd();
+}
+function submitHistAdd(ev) {
+  if (ev) ev.preventDefault();
+  const r = computeHistEntry(
+    document.getElementById('haDate').value,
+    document.getElementById('haStart').value,
+    document.getElementById('haEnd').value
+  );
+  if (r.err) { toast(r.err); updateHistPreview(); return; }
+  const hist = loadJson(KEY_HISTORY, []);
+  hist.push({ id: r.endMs, startMs: r.startMs, endMs: r.endMs, durMin: r.durMin });
+  hist.sort((a, b) => b.endMs - a.endMs);
+  saveJson(KEY_HISTORY, hist.slice(0, 60));
+  renderAll();
+  closeHistAdd();
+  const d = new Date(r.startMs);
+  toast(`${d.getMonth() + 1}/${d.getDate()} ${fmtHM(r.startMs)}~${fmtHM(r.endMs)} ${fmtHMText(r.durMin)} 기록을 넣었어요`, 'wake');
+}
+function initHistAdd() {
+  const addBtn = document.getElementById('addHistBtn');
+  const form = document.getElementById('histAdd');
+  if (!addBtn || !form) return;
+  addBtn.onclick = toggleHistAdd;
+  form.addEventListener('submit', submitHistAdd);
+  document.getElementById('haCancel').onclick = closeHistAdd;
+  ['haDate', 'haStart', 'haEnd'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.addEventListener('input', updateHistPreview);
+      el.addEventListener('change', updateHistPreview);
+    }
+  });
 }
 
 function renderGoalPills() {
@@ -741,8 +934,10 @@ function runCmd() {
 }
 window.addEventListener('hashchange', runCmd);
 
+applySeeds();
 renderAll();
 renderNfcCard();
+initHistAdd();
 setInterval(() => {
   renderTick();
   if (new Date().getSeconds() === 0) {
