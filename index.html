@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>수면 총량 타이머</title>
+<style>
+  :root {
+    --bg: #0b101b;
+    --card: #131b2e;
+    --card2: #182238;
+    --line: rgba(148, 163, 184, 0.16);
+    --text: #eef2ff;
+    --sub: #94a3b8;
+    --accent: #7dd3fc;
+    --accent-bg: rgba(125, 211, 252, 0.13);
+    --warm: #fbbf24;
+    --warm-bg: rgba(251, 191, 36, 0.14);
+    --ok: #34d399;
+    --ok-bg: rgba(52, 211, 153, 0.14);
+    --danger: #fb7185;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --card2: #f8fafc;
+      --line: rgba(15, 23, 42, 0.1);
+      --text: #0f172a;
+      --sub: #64748b;
+      --accent: #0284c7;
+      --accent-bg: rgba(2, 132, 199, 0.1);
+      --warm: #d97706;
+      --warm-bg: rgba(217, 119, 6, 0.1);
+      --ok: #059669;
+      --ok-bg: rgba(5, 150, 105, 0.1);
+      --danger: #e11d48;
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--bg); color: var(--text);
+    font-family: Pretendard, -apple-system, BlinkMacSystemFont, sans-serif;
+    overflow-x: hidden;
+  }
+  .wrap {
+    max-width: 680px; margin: 0 auto;
+    padding: 16px 16px calc(32px + env(safe-area-inset-bottom));
+    display: flex; flex-direction: column; gap: 14px;
+  }
+  .top {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 2px;
+  }
+  .top h1 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
+  .now-pill {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 12px; color: var(--sub);
+    background: var(--card); border: 1px solid var(--line);
+    padding: 5px 10px; border-radius: 999px;
+  }
+  .card {
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: 18px; padding: 16px;
+  }
+  .hero {
+    text-align: center;
+    background: radial-gradient(circle at 50% 0%, var(--accent-bg), var(--card) 72%);
+  }
+  .hero.sleeping-bg {
+    background: radial-gradient(circle at 50% 0%, var(--ok-bg), var(--card) 72%);
+  }
+  .status-tag {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 12px; font-weight: 700;
+    padding: 4px 11px; border-radius: 999px;
+    background: var(--card2); border: 1px solid var(--line);
+    color: var(--accent); margin-bottom: 10px;
+  }
+  .status-tag.sleeping { color: var(--ok); background: var(--ok-bg); border-color: rgba(52,211,153,0.35); }
+  .status-tag.done { color: var(--warm); background: var(--warm-bg); border-color: rgba(251,191,36,0.35); }
+  .clock-big {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 44px; font-weight: 700; letter-spacing: -0.03em;
+    line-height: 1.1; margin: 2px 0 6px;
+    font-variant-numeric: tabular-nums;
+  }
+  .hero-sub { font-size: 13px; color: var(--sub); line-height: 1.5; }
+  .hero-sub b { color: var(--text); }
+  .goal-box {
+    margin-top: 14px; padding: 12px; border-radius: 14px;
+    background: var(--card2); border: 1px solid var(--line);
+    text-align: left;
+  }
+  .goal-head {
+    display: flex; justify-content: space-between; align-items: baseline;
+    font-size: 12px; margin-bottom: 8px;
+  }
+  .goal-head .lbl { color: var(--sub); font-weight: 600; }
+  .goal-head .val { font-family: "JetBrains Mono", monospace; font-weight: 700; color: var(--text); }
+  .progress-track {
+    height: 9px; border-radius: 999px;
+    background: var(--bg); overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%; width: 0%; border-radius: 999px;
+    background: linear-gradient(90deg, var(--accent), var(--ok));
+    transition: width 0.35s ease;
+  }
+  .goal-foot {
+    margin-top: 7px; font-size: 12px; color: var(--sub);
+    display: flex; justify-content: space-between;
+  }
+  .goal-foot b.lack { color: var(--warm); }
+  .goal-foot b.ok { color: var(--ok); }
+  .main-btn {
+    width: 100%; margin-top: 14px;
+    border: none; border-radius: 15px;
+    padding: 16px; font-family: inherit;
+    font-size: 17px; font-weight: 800; cursor: pointer;
+    letter-spacing: -0.01em;
+  }
+  .main-btn.sleep {
+    background: var(--accent); color: #082f49;
+  }
+  .main-btn.wake {
+    background: var(--ok); color: #052e16;
+  }
+  .sub-actions {
+    display: flex; gap: 8px; margin-top: 8px;
+  }
+  .btn-sm {
+    flex: 1; border: 1px solid var(--line); background: var(--card2);
+    color: var(--sub); font-family: inherit; font-size: 12px; font-weight: 600;
+    padding: 9px 10px; border-radius: 10px; cursor: pointer;
+  }
+  .sec-title {
+    font-size: 13px; font-weight: 700; color: var(--sub);
+    margin: 0 0 10px; display: flex; justify-content: space-between; align-items: center;
+  }
+  .sec-title span { font-weight: 500; font-size: 11px; }
+  .week-bars {
+    display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px;
+    align-items: end; height: 108px; padding-top: 18px;
+  }
+  .bar-col {
+    display: flex; flex-direction: column; align-items: center; gap: 5px;
+    height: 100%; justify-content: flex-end; min-width: 0;
+  }
+  .bar-val {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 10px; color: var(--sub);
+  }
+  .bar-track {
+    width: 100%; max-width: 28px; height: 64px;
+    background: var(--card2); border-radius: 7px;
+    display: flex; align-items: flex-end; overflow: hidden;
+    position: relative;
+  }
+  .bar-fill {
+    width: 100%; border-radius: 7px;
+    background: var(--accent);
+    transition: height 0.3s ease;
+  }
+  .bar-fill.full { background: var(--ok); }
+  .bar-fill.low { background: var(--warm); }
+  .bar-day { font-size: 11px; color: var(--sub); }
+  .bar-day.today { color: var(--text); font-weight: 700; }
+  .week-summary {
+    margin-top: 10px; padding: 10px 12px; border-radius: 12px;
+    background: var(--card2); font-size: 12px; color: var(--sub);
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .week-summary b { color: var(--text); }
+  .goal-pills {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px;
+  }
+  .pill-btn {
+    border: 1px solid var(--line); background: var(--card2); color: var(--text);
+    border-radius: 11px; padding: 9px 4px; font-family: "JetBrains Mono", monospace;
+    font-size: 13px; font-weight: 700; cursor: pointer;
+  }
+  .pill-btn.active { border-color: var(--accent); background: var(--accent-bg); color: var(--accent); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+  .chip {
+    text-align: left; border: 1px solid var(--line); background: var(--card2);
+    color: var(--text); border-radius: 12px; padding: 10px 11px; cursor: pointer;
+    min-width: 0; font-family: inherit;
+  }
+  .chip .t1 { font-size: 12px; font-weight: 700; display: block; margin-bottom: 2px; }
+  .chip .t2 {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 13px; font-weight: 700; color: var(--accent); display: block;
+  }
+  .chip .t3 { font-size: 11px; color: var(--sub); display: block; margin-top: 2px; }
+  .hist-list { display: flex; flex-direction: column; gap: 7px; }
+  .hist-item {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 10px 12px; border-radius: 12px; background: var(--card2);
+    font-size: 13px; gap: 8px;
+  }
+  .hist-item .dt { color: var(--sub); font-size: 11px; margin-top: 2px; }
+  .hist-right { display: flex; align-items: center; gap: 8px; }
+  .hist-item .dur { font-family: "JetBrains Mono", monospace; font-weight: 700; color: var(--ok); }
+  .del-btn {
+    border: none; background: transparent; color: var(--sub);
+    font-size: 14px; padding: 4px 6px; cursor: pointer;
+  }
+  .empty { font-size: 12px; color: var(--sub); text-align: center; padding: 10px 0; }
+
+  /* NFC 스티커 안내 */
+  .nfc-box {
+    background: var(--card2); border: 1px solid var(--line);
+    border-radius: 13px; padding: 11px 12px;
+  }
+  .nfc-lbl { font-size: 11px; color: var(--sub); font-weight: 600; margin-bottom: 5px; }
+  .nfc-url {
+    font-family: "JetBrains Mono", monospace; font-size: 11.5px; line-height: 1.45;
+    color: var(--accent); word-break: break-all;
+  }
+  .nfc-actions {
+    display: flex; align-items: center; gap: 8px;
+    margin-top: 9px; flex-wrap: wrap;
+  }
+  .copy-btn {
+    border: none; border-radius: 9px; padding: 7px 12px;
+    background: var(--accent); color: #082f49;
+    font-family: inherit; font-size: 12px; font-weight: 800; cursor: pointer;
+  }
+  .nfc-note { font-size: 11px; color: var(--sub); }
+  .nfc-warn {
+    margin-top: 8px; font-size: 11.5px; line-height: 1.5;
+    color: var(--sub); font-weight: 600;
+  }
+  .nfc-warn b { color: var(--text); }
+  .nfc-hint { margin-top: 10px; font-size: 12px; color: var(--sub); line-height: 1.55; }
+  .nfc-hint b { color: var(--text); }
+
+  /* 상단 토스트 */
+  .toast-wrap {
+    position: fixed; left: 0; right: 0;
+    bottom: calc(18px + env(safe-area-inset-bottom));
+    display: flex; justify-content: center;
+    padding: 0 14px; pointer-events: none; z-index: 999;
+  }
+  .toast {
+    max-width: 100%; padding: 11px 17px; border-radius: 999px;
+    background: rgba(15, 23, 42, 0.95); color: #ffffff;
+    font-size: 14.5px; font-weight: 700; letter-spacing: -0.01em;
+    line-height: 1.3; text-align: center;
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    opacity: 0; transform: translateY(14px);
+    transition: opacity 0.22s ease, transform 0.22s ease;
+    white-space: normal; word-break: break-word;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+  .toast.sleep { background: rgba(2, 132, 199, 0.96); }
+  .toast.wake { background: rgba(5, 150, 105, 0.96); }
+</style>
+</head>
+<body>
+<div class="toast-wrap"><div class="toast" id="toastEl" role="status" aria-live="polite"></div></div>
+<div class="wrap">
+  <div class="top">
+    <h1>🌙 수면 총량 타이머</h1>
+    <div class="now-pill" id="nowPill">--:--:--</div>
+  </div>
+
+  <div class="card hero" id="heroCard">
+    <div class="status-tag" id="statusTag">대기 중</div>
+    <div class="clock-big" id="clockBig">0시간 0분</div>
+    <div class="hero-sub" id="heroSub">잠들 때 한 번, 일어날 때 한 번 눌러 주세요</div>
+
+    <div class="goal-box">
+      <div class="goal-head">
+        <span class="lbl">오늘 수면 총량 (분할 수면 포함)</span>
+        <span class="val" id="todayTotalVal">0분 / 7시간</span>
+      </div>
+      <div class="progress-track"><div class="progress-fill" id="progFill"></div></div>
+      <div class="goal-foot" id="goalFoot"></div>
+    </div>
+
+    <button class="main-btn sleep" id="mainBtn">🌙 지금 잠들기</button>
+    <div class="sub-actions" id="subActions"></div>
+  </div>
+
+  <div class="card">
+    <div class="sec-title">📊 최근 7일 수면 총량 <span id="weekRangeLbl"></span></div>
+    <div class="week-bars" id="weekBars"></div>
+    <div class="week-summary" id="weekSummary"></div>
+  </div>
+
+  <div class="card">
+    <div class="sec-title">🎯 하루 목표 수면 & 추천 기상 <span>입면 14분 포함</span></div>
+    <div class="goal-pills" id="goalPills"></div>
+    <div class="grid2" id="cycleGrid"></div>
+  </div>
+
+  <div class="card">
+    <div class="sec-title">📝 수면 기록 <span>잘못 누른 기록은 ✕로 삭제</span></div>
+    <div class="hist-list" id="histList"></div>
+  </div>
+
+  <div class="card">
+    <div class="sec-title">🏷 침대 옆 NFC 스티커 <span>한 장으로 잠들기 ↔ 일어나기</span></div>
+    <div class="nfc-box">
+      <div class="nfc-lbl">스티커에 쓸 주소</div>
+      <div class="nfc-url" id="nfcUrl">https://sewookang5.github.io/sleep-timer/#cmd=toggle</div>
+      <div class="nfc-actions">
+        <button class="copy-btn" id="nfcCopyBtn" type="button">📋 주소 복사</button>
+        <span class="nfc-note">아이폰 NFC Tools 앱에서 “URL”로 쓰기</span>
+      </div>
+      <div class="nfc-warn" id="nfcWarn" hidden>앱 안이나 파일로 열었을 때는 위 <b>배포된 주소</b>를 스티커에 쓰면 돼요. (지금 창 주소는 스티커에 못 씀)</div>
+    </div>
+    <div class="nfc-hint">폰을 스티커에 대면 <b>자는 중이 아닐 때는 잠들기</b>, <b>자는 중일 때는 일어나기</b>로 알아서 번갈아 기록돼요. 실수로 두 번 대도 5초 안에는 한 번만 처리해요.</div>
+    <details style="margin-top:10px">
+      <summary style="font-size:12px;color:var(--sub);cursor:pointer">스티커를 두 장 쓰고 싶을 때</summary>
+      <div class="sub-actions" style="margin-top:9px">
+        <button class="btn-sm" id="nfcCopySleep" type="button">🌙 잠들기 전용 주소 복사</button>
+        <button class="btn-sm" id="nfcCopyWake" type="button">☀️ 일어나기 전용 주소 복사</button>
+      </div>
+    </details>
+  </div>
+</div>
+
+<script>
+const KEY_SLEEPING = 'sleep:sleeping';
+const KEY_HISTORY = 'sleep:history';
+const KEY_GOAL_MIN = 'sleep:goalMin';
+const FALL_ASLEEP_MIN = 14;
+const GOAL_OPTIONS = [360, 420, 450, 480];
+
+function loadJson(k, fb) {
+  try {
+    const v = localStorage.getItem(k);
+    return v ? JSON.parse(v) : fb;
+  } catch (e) { return fb; }
+}
+function saveJson(k, v) {
+  try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {}
+}
+function delKey(k) {
+  try { localStorage.removeItem(k); } catch (e) {}
+}
+
+function getGoalMin() {
+  const v = loadJson(KEY_GOAL_MIN, 420);
+  return typeof v === 'number' && v >= 180 ? v : 420;
+}
+
+function pad(n) { return String(n).padStart(2, '0'); }
+function fmtClock(d) { return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; }
+function fmtHM(ms) {
+  const d = new Date(ms);
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+function fmtDurHMS(ms) {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  return `${pad(h)}:${pad(m)}:${pad(sec)}`;
+}
+function fmtHMText(min) {
+  const m = Math.max(0, Math.round(min));
+  const h = Math.floor(m / 60);
+  const r = m % 60;
+  if (h <= 0) return `${r}분`;
+  if (r === 0) return `${h}시간`;
+  return `${h}시간 ${r}분`;
+}
+function dayKey(ms) {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+function getTodayMinutes(nowMs) {
+  const today = dayKey(nowMs);
+  const hist = loadJson(KEY_HISTORY, []);
+  let total = 0;
+  hist.forEach(h => {
+    if (dayKey(h.endMs) === today) total += h.durMin;
+  });
+  const sl = loadJson(KEY_SLEEPING, null);
+  if (sl && sl.startMs) {
+    total += Math.max(0, (nowMs - sl.startMs) / 60000);
+  }
+  return total;
+}
+
+function startSleep() {
+  saveJson(KEY_SLEEPING, { startMs: Date.now() });
+  renderAll();
+}
+
+function wakeUp() {
+  const sl = loadJson(KEY_SLEEPING, null);
+  if (sl && sl.startMs) {
+    const now = Date.now();
+    const durMin = Math.max(1, Math.round((now - sl.startMs) / 60000));
+    const hist = loadJson(KEY_HISTORY, []);
+    hist.unshift({ id: now, startMs: sl.startMs, endMs: now, durMin });
+    saveJson(KEY_HISTORY, hist.slice(0, 60));
+  }
+  delKey(KEY_SLEEPING);
+  renderAll();
+}
+
+function cancelSleep() {
+  delKey(KEY_SLEEPING);
+  renderAll();
+}
+
+function deleteHist(idx) {
+  const hist = loadJson(KEY_HISTORY, []);
+  hist.splice(idx, 1);
+  saveJson(KEY_HISTORY, hist);
+  renderAll();
+}
+
+function renderGoalPills() {
+  const cur = getGoalMin();
+  const el = document.getElementById('goalPills');
+  el.innerHTML = GOAL_OPTIONS.map(m => {
+    const active = m === cur ? ' active' : '';
+    const lbl = (m / 60) + '시간';
+    return `<button class="pill-btn${active}" data-g="${m}">${lbl}</button>`;
+  }).join('');
+  el.querySelectorAll('button').forEach(b => {
+    b.onclick = () => {
+      saveJson(KEY_GOAL_MIN, +b.dataset.g);
+      renderAll();
+    };
+  });
+}
+
+function renderCycles() {
+  const now = Date.now();
+  const goal = getGoalMin();
+  const todayDone = getTodayMinutes(now);
+  const needMin = Math.max(0, Math.round(goal - todayDone));
+
+  const items = [];
+  if (needMin > 0) {
+    const wakeGoal = now + (needMin + FALL_ASLEEP_MIN) * 60000;
+    items.push({
+      t1: '🎯 오늘 목표 딱 채우기',
+      t2: `${fmtHM(wakeGoal)} 기상`,
+      t3: `부족분 ${fmtHMText(needMin)} 채움`
+    });
+  } else {
+    items.push({
+      t1: '✅ 오늘 목표 이미 달성',
+      t2: `${fmtHM(now + (90 + FALL_ASLEEP_MIN) * 60000)} (쪽잠)`,
+      t3: '추가 1사이클(90분)'
+    });
+  }
+  [
+    { t1: '⚡ 1사이클 쪽잠', min: 90 },
+    { t1: '🚕 2사이클 코어잠', min: 180 },
+    { t1: '🌙 3사이클 선취침', min: 270 }
+  ].forEach(c => {
+    const w = now + (c.min + FALL_ASLEEP_MIN) * 60000;
+    items.push({ t1: c.t1, t2: `${fmtHM(w)} 기상`, t3: `실수면 ${fmtHMText(c.min)}` });
+  });
+
+  document.getElementById('cycleGrid').innerHTML = items.map(it => `
+    <div class="chip">
+      <span class="t1">${it.t1}</span>
+      <span class="t2">${it.t2}</span>
+      <span class="t3">${it.t3}</span>
+    </div>
+  `).join('');
+}
+
+function renderWeek() {
+  const now = Date.now();
+  const goal = getGoalMin();
+  const hist = loadJson(KEY_HISTORY, []);
+  const sl = loadJson(KEY_SLEEPING, null);
+  const days = [];
+  const DAY_NAMES = ['일', '월', '화', '수', '목', '금', '토'];
+
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(now - i * 86400000);
+    const k = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    let min = 0;
+    hist.forEach(h => { if (dayKey(h.endMs) === k) min += h.durMin; });
+    if (i === 0 && sl && sl.startMs) {
+      min += Math.max(0, (now - sl.startMs) / 60000);
+    }
+    days.push({ k, name: DAY_NAMES[d.getDay()], min, isToday: i === 0 });
+  }
+
+  const maxH = Math.max(goal / 60, ...days.map(x => x.min / 60), 8);
+  document.getElementById('weekBars').innerHTML = days.map(d => {
+    const h = (d.min / 60).toFixed(1);
+    const pct = Math.min(100, Math.round(((d.min / 60) / maxH) * 100));
+    const cls = d.min >= goal ? 'full' : (d.min > 0 && d.min < goal * 0.7 ? 'low' : '');
+    return `<div class="bar-col">
+      <div class="bar-val">${d.min > 0 ? h + 'h' : '-'}</div>
+      <div class="bar-track"><div class="bar-fill ${cls}" style="height:${pct}%"></div></div>
+      <div class="bar-day${d.isToday ? ' today' : ''}">${d.isToday ? '오늘' : d.name}</div>
+    </div>`;
+  }).join('');
+
+  const recordedDays = days.filter(x => x.min > 0);
+  const sumMin = days.reduce((a, b) => a + b.min, 0);
+  const avgMin = recordedDays.length ? sumMin / recordedDays.length : 0;
+  const debtMin = recordedDays.reduce((a, b) => a + (goal - b.min), 0);
+
+  document.getElementById('weekRangeLbl').textContent = `목표 ${fmtHMText(goal)}/일`;
+  const sumEl = document.getElementById('weekSummary');
+  if (!recordedDays.length) {
+    sumEl.innerHTML = '<span>기록이 쌓이면 일평균과 수면 빚을 계산해요</span><b>-</b>';
+  } else {
+    const debtTxt = debtMin > 0
+      ? `<b style="color:var(--warm)">-${fmtHMText(debtMin)} 부족</b>`
+      : `<b style="color:var(--ok)">+${fmtHMText(-debtMin)} 여유</b>`;
+    sumEl.innerHTML = `<span>기록일 평균 <b>${fmtHMText(avgMin)}</b></span><span>누적 ${debtTxt}</span>`;
+  }
+}
+
+function renderHistory() {
+  const hist = loadJson(KEY_HISTORY, []);
+  const el = document.getElementById('histList');
+  if (!hist.length) {
+    el.innerHTML = '<div class="empty">아직 기록이 없어요. 잠들 때 “지금 잠들기”를 눌러 보세요.</div>';
+    return;
+  }
+  el.innerHTML = hist.slice(0, 15).map((h, i) => {
+    const d = new Date(h.endMs);
+    const dt = `${d.getMonth() + 1}/${d.getDate()} ${fmtHM(h.startMs)} → ${fmtHM(h.endMs)}`;
+    return `<div class="hist-item">
+      <div><b>${dayKey(h.endMs) === dayKey(Date.now()) ? '오늘 수면' : (d.getMonth() + 1) + '월 ' + d.getDate() + '일 수면'}</b><div class="dt">${dt}</div></div>
+      <div class="hist-right">
+        <span class="dur">${fmtHMText(h.durMin)}</span>
+        <button class="del-btn" data-del="${i}" aria-label="삭제">✕</button>
+      </div>
+    </div>`;
+  }).join('');
+  el.querySelectorAll('.del-btn').forEach(b => {
+    b.onclick = () => deleteHist(+b.dataset.del);
+  });
+}
+
+function renderTick() {
+  const now = Date.now();
+  document.getElementById('nowPill').textContent = fmtClock(new Date(now));
+
+  const sl = loadJson(KEY_SLEEPING, null);
+  const goal = getGoalMin();
+  const todayMin = getTodayMinutes(now);
+  const remainMin = Math.max(0, goal - todayMin);
+  const pct = Math.min(100, (todayMin / goal) * 100);
+
+  const hero = document.getElementById('heroCard');
+  const tag = document.getElementById('statusTag');
+  const big = document.getElementById('clockBig');
+  const sub = document.getElementById('heroSub');
+  const mainBtn = document.getElementById('mainBtn');
+  const subActs = document.getElementById('subActions');
+
+  document.getElementById('todayTotalVal').textContent = `${fmtHMText(todayMin)} / ${fmtHMText(goal)}`;
+  document.getElementById('progFill').style.width = pct.toFixed(1) + '%';
+  document.getElementById('goalFoot').innerHTML = remainMin > 0
+    ? `<span>목표까지</span><b class="lack">${fmtHMText(remainMin)} 더 필요해요</b>`
+    : `<span>오늘 목표</span><b class="ok">충족! (+${fmtHMText(todayMin - goal)})</b>`;
+
+  if (sl && sl.startMs) {
+    hero.className = 'card hero sleeping-bg';
+    tag.className = 'status-tag sleeping';
+    tag.textContent = `😴 자는 중 (${fmtHM(sl.startMs)} 시작)`;
+    big.textContent = fmtDurHMS(now - sl.startMs);
+    const goalWake = now + remainMin * 60000;
+    sub.innerHTML = remainMin > 0
+      ? `목표 ${fmtHMText(goal)} 채우려면 <b>${fmtHM(goalWake)}</b>까지 자면 돼요`
+      : `오늘 목표 수면량을 다 채웠어요!`;
+    mainBtn.className = 'main-btn wake';
+    mainBtn.textContent = '☀️ 일어났어요 (기록 저장)';
+    mainBtn.onclick = wakeUp;
+    subActs.innerHTML = `<button class="btn-sm" id="cancelBtn">실수로 눌렀어요 (취소)</button>`;
+    document.getElementById('cancelBtn').onclick = cancelSleep;
+  } else {
+    hero.className = 'card hero';
+    tag.className = remainMin <= 0 ? 'status-tag done' : 'status-tag';
+    tag.textContent = remainMin <= 0 ? '✅ 오늘 수면 목표 달성' : '🌙 수면 대기 중';
+    big.textContent = fmtHMText(todayMin);
+    sub.innerHTML = remainMin > 0
+      ? `지금 잠들면 목표까지 <b>${fmtHMText(remainMin)}</b> 남았어요 (${fmtHM(now + (remainMin + FALL_ASLEEP_MIN) * 60000)} 기상)`
+      : `오늘 총 <b>${fmtHMText(todayMin)}</b> 잤어요`;
+    mainBtn.className = 'main-btn sleep';
+    mainBtn.textContent = '🌙 지금 잠들기';
+    mainBtn.onclick = startSleep;
+    subActs.innerHTML = '';
+  }
+}
+
+function renderAll() {
+  renderGoalPills();
+  renderCycles();
+  renderWeek();
+  renderHistory();
+  renderTick();
+}
+
+/* ---------- 토스트 / 음성 안내 ---------- */
+let toastTimer = null;
+function toast(msg, tone) {
+  const el = document.getElementById('toastEl');
+  if (!el) return;
+  el.textContent = msg;
+  el.className = 'toast show' + (tone ? ' ' + tone : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    el.className = 'toast' + (tone ? ' ' + tone : '');
+  }, 3000);
+}
+function nfcSay(msg, tone) {
+  toast(msg, tone);
+  try {
+    if (navigator.vibrate && navigator.userActivation && navigator.userActivation.hasBeenActive) {
+      navigator.vibrate(120);
+    }
+  } catch (e) {}
+  try {
+    const s = new SpeechSynthesisUtterance(msg);
+    s.lang = 'ko-KR';
+    s.rate = 1;
+    speechSynthesis.cancel();
+    speechSynthesis.speak(s);
+  } catch (e) {}
+}
+function durText(min) {
+  const m = Math.max(0, Math.round(min));
+  const h = Math.floor(m / 60);
+  const r = m % 60;
+  return h > 0 ? `${h}시간 ${r}분` : `${r}분`;
+}
+
+/* ---------- NFC 스티커 주소 ---------- */
+const NFC_FALLBACK_BASE = 'https://sewookang5.github.io/sleep-timer/';
+// 배포된 공개 주소로 열렸을 때만 현재 주소를 쓰고, 파일·앱 안(localhost)으로 열렸을 때는 배포 주소를 보여 준다.
+function isLocalPage() {
+  const h = location.hostname;
+  if (!/^https?:/.test(location.protocol)) return true;
+  return !h || h === 'localhost' || h === '127.0.0.1' || h === '0.0.0.0' || h === '[::1]';
+}
+function nfcBase() {
+  return isLocalPage() ? NFC_FALLBACK_BASE : location.href.split('#')[0];
+}
+function nfcUrl(c) { return nfcBase() + '#cmd=' + c; }
+
+function fallbackCopy(text, done) {
+  let ok = false;
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.top = '-1000px';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    ta.setSelectionRange(0, text.length);
+    ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+  } catch (e) { ok = false; }
+  if (ok) done();
+  else toast('위 주소를 길게 눌러 복사해 주세요');
+}
+function copyUrl(cmd) {
+  const url = nfcUrl(cmd);
+  const done = () => toast('주소를 복사했어요. NFC Tools에 붙여넣으세요');
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(done, () => fallbackCopy(url, done));
+    } else {
+      fallbackCopy(url, done);
+    }
+  } catch (e) {
+    fallbackCopy(url, done);
+  }
+}
+function renderNfcCard() {
+  document.getElementById('nfcUrl').textContent = nfcUrl('toggle');
+  document.getElementById('nfcWarn').hidden = !isLocalPage();
+  document.getElementById('nfcCopyBtn').onclick = () => copyUrl('toggle');
+  document.getElementById('nfcCopySleep').onclick = () => copyUrl('sleep');
+  document.getElementById('nfcCopyWake').onclick = () => copyUrl('wake');
+}
+
+/* ---------- NFC 명령 처리 (#cmd=toggle | sleep | wake) ---------- */
+function isSleeping() {
+  const sl = loadJson(KEY_SLEEPING, null);
+  return !!(sl && sl.startMs);
+}
+// 5초 안에 같은 명령이 두 번 들어오면 한 번만 처리 (스티커를 두 번 대거나 새로고침될 때)
+function isDuplicateCmd(cmd) {
+  try {
+    const raw = sessionStorage.getItem('sleep:lastCmd');
+    if (raw) {
+      const o = JSON.parse(raw);
+      if (o && o.cmd === cmd && Date.now() - o.at < 5000) return true;
+    }
+    sessionStorage.setItem('sleep:lastCmd', JSON.stringify({ cmd, at: Date.now() }));
+  } catch (e) {}
+  return false;
+}
+function cmdSleep() {
+  if (isSleeping()) { nfcSay('이미 자는 중이에요', 'sleep'); return; }
+  startSleep();
+  nfcSay('잠들기 시작했어요', 'sleep');
+}
+function cmdWake() {
+  const sl = loadJson(KEY_SLEEPING, null);
+  if (!sl || !sl.startMs) { nfcSay('자는 기록이 없어요', 'wake'); return; }
+  const sleptMin = Math.max(1, Math.round((Date.now() - sl.startMs) / 60000));
+  wakeUp();
+  nfcSay(`일어났어요. ${durText(sleptMin)} 잤어요`, 'wake');
+}
+function runCmd() {
+  const m = /[#&]cmd=([^&]+)/.exec(location.hash);
+  if (!m) return;
+  let cmd = '';
+  try { cmd = decodeURIComponent(m[1]).trim().toLowerCase(); } catch (e) { cmd = m[1].trim().toLowerCase(); }
+  try {
+    history.replaceState(null, '', location.pathname + location.search);
+  } catch (e) {
+    try { location.hash = ''; } catch (e2) {}
+  }
+  if (isDuplicateCmd(cmd)) return;
+  if (cmd === 'toggle') {
+    if (isSleeping()) cmdWake(); else cmdSleep();
+  } else if (cmd === 'sleep') {
+    cmdSleep();
+  } else if (cmd === 'wake') {
+    cmdWake();
+  }
+}
+window.addEventListener('hashchange', runCmd);
+
+renderAll();
+renderNfcCard();
+setInterval(() => {
+  renderTick();
+  if (new Date().getSeconds() === 0) {
+    renderCycles();
+    renderWeek();
+  }
+}, 1000);
+
+// 페이지가 열리자마자 #cmd=... 를 처리 (스티커를 대면 바로 기록)
+runCmd();
+</script>
+</body>
+</html>
